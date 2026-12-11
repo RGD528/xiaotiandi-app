@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.xiaotiandi.jizhang'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.xiaotiandi.jizhang"
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        debug {
+            // 用 debug 签名即可，自己装不需要上架
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// 纯原生，不引任何第三方依赖 —— 依赖越少，云端编译越不容易失败
