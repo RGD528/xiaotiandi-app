@@ -17,9 +17,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: 安装 Gradle 8.5
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
       - uses: android-actions/setup-android@v3
 
-      - run: gradle assembleDebug --no-daemon --stacktrace
+      - name: 开始编译
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
