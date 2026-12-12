@@ -18,13 +18,19 @@ import java.util.regex.Pattern;
 
 /**
  * 通知监听服务：抓支付宝/微信等支付类通知，解析金额，存到 SharedPreferences。
- * 只负责"抓 + 存"，展示由 MainActivity 负责。
+ * 只读贷、"存"，展示由 MainActivity 负责。
+ *
+ * v2 新增：把最近 30 条收到的通知原文也存下来（KEY_RECENT），
+ * 方便在 App 的「诊断」里看"为什么没记上"。
  */
 public class NotifyService extends NotificationListenerService {
 
     public static final String PREFS = "bills";
     public static final String KEY_ROWS = "rows";
+    public static final String KEY_RECENT = "recent";   // 最近收到的通知原文
+
     private static final String TAG = "NotifyService";
+    private static final int RECENT_MAX = 30;
 
     /** 支付类 App 白名单 */
     private static final String[] PAY_PKGS = {
@@ -48,10 +54,15 @@ public class NotifyService extends NotificationListenerService {
 
     private static final Pattern AMT =
             Pattern.compile("(?:¥|￥)\\s*(\\d+(?:\\.\\d{1,2})?)|(\\d+(?:\\.\\d{1,2})?)\\s*元");
+
+    /** 支出类关键词（放宽：支付宝用「支出」，微信可能用「凭证」「已支付」） */
     private static final Pattern OUT =
-            Pattern.compile("(支付成功|付款成功|已支付|支付|付款|消费|扣款|支出|交易成功)");
+            Pattern.compile("(支付成功|付款成功|已支付|支付凭证|微信支付|付款|消费|扣款|支出|交易成功|已付款)");
+
+    /** 收入类关键词 */
     private static final Pattern IN =
-            Pattern.compile("(收款|收到|入账|到账|转入|退款|退回|收入|返现)");
+            Pattern.compile("(收款|收钱|入账|到账|转入|退款|退回|收入|还款)");
+
     private static final Pattern MERCHANT =
             Pattern.compile("你在(.{2,20}?)(?:有一笔|消费|支付|付款)");
 
@@ -79,6 +90,10 @@ public class NotifyService extends NotificationListenerService {
                     CharSequence big = n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
                     if (big != null) text = big.toString();
                 }
+                if (text.isEmpty()) {
+                    CharSequence sub = n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+                    if (sub != null) text = sub.toString();
+                }
             }
             if (text.isEmpty()) {
                 CharSequence tk = n.tickerText;
@@ -88,11 +103,19 @@ public class NotifyService extends NotificationListenerService {
             String all = title + " " + text;
             if (all.trim().isEmpty()) return;
 
-            // 方向判断：收入跳过
+            // 先把原文记到「最近」，无论是否解析成功
+            String pkgShort = pkg.contains("alipay") ? "支付宝"
+                    : pkg.equals("com.tencent.mm") ? "微信"
+                    : pkg;
+            boolean matched = OUT.matcher(all).find() && !IN.matcher(all).find();
+            Matcher m0 = AMT.matcher(all);
+            String amtTxt = m0.find() ? (m0.group(1) != null ? m0.group(1) : m0.group(2)) : "";
+            addRecent(pkgShort, title, text, matched, amtTxt);
+
+            // 方向判断：有收入词没支出词 → 跳过
             if (IN.matcher(all).find() && !OUT.matcher(all).find()) return;
             if (!OUT.matcher(all).find()) return;
 
-            // 金额
             Matcher m = AMT.matcher(all);
             if (!m.find()) return;
             String num = m.group(1) != null ? m.group(1) : m.group(2);
@@ -107,13 +130,11 @@ public class NotifyService extends NotificationListenerService {
             lastKey = key;
             lastAt = now;
 
-            // 商户名
             String merchant = title.isEmpty() ? "支出" : title;
             Matcher mm = MERCHANT.matcher(text);
             if (mm.find()) merchant = mm.group(1);
 
             String date = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(new Date());
-
             saveRow(date, merchant, text, amount);
             Log.i(TAG, "记下一笔 " + amount + " @ " + merchant);
 
@@ -128,6 +149,31 @@ public class NotifyService extends NotificationListenerService {
             if (p.equals(pkg) || pkg.startsWith(p + ".")) return true;
         }
         return false;
+    }
+
+    /** 记录最近收到的通知原文，供「诊断」查看 */
+    private void addRecent(String pkgShort, String title, String text, boolean matched, String amt) {
+        try {
+            SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+            JSONArray arr = new JSONArray(sp.getString(KEY_RECENT, "[]"));
+
+            JSONObject o = new JSONObject();
+            o.put("t", new SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(new Date()));
+            o.put("pkg", pkgShort);
+            o.put("title", title.length() > 40 ? title.substring(0, 40) : title);
+            o.put("text", text.length() > 80 ? text.substring(0, 80) : text);
+            o.put("ok", matched);
+            o.put("amt", amt);
+
+            JSONArray out = new JSONArray();
+            out.put(o);
+            for (int i = 0; i < arr.length() && i < RECENT_MAX - 1; i++) {
+                out.put(arr.get(i));
+            }
+            sp.edit().putString(KEY_RECENT, out.toString()).apply();
+        } catch (Throwable e) {
+            Log.e(TAG, "recent error", e);
+        }
     }
 
     private void saveRow(String date, String peer, String text, double amount) {
