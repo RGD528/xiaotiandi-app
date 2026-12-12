@@ -1,5 +1,4 @@
 package com.xiaotiandi.jizhang;
-
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -22,12 +21,9 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
-
 import java.net.URLEncoder;
-
 /**
  * 主界面：顶部状态条 + 内嵌账本。
  * 定时把"已记录的账单"通过网址 hash 传给页面（页面里按行号去重）。
@@ -38,33 +34,27 @@ import java.net.URLEncoder;
  *   3. 首次启动引导 —— 解释为什么需要通知使用权
  */
 public class MainActivity extends Activity {
-
     private static final String HOME = "https://rgd528.github.io/money/money.html";
     private static final long SYNC_GAP = 15000;
     private static final int REQ_FILE = 1001;
     private static final String PREFS_UI = "ui";
     private static final String KEY_GUIDED = "guided";
-
     private TextView status;
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String lastPayload = "";
     private long lastSyncAt = 0;
     private ValueCallback<Uri[]> filePathCallback;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#FAF8F4"));
-
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(8), dp(6), dp(8), dp(6));
-
         status = new TextView(this);
         status.setTextSize(11);
         status.setTextColor(Color.parseColor("#7A6A55"));
@@ -73,7 +63,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         bar.addView(status, lp);
-
         Button diag = new Button(this);
         diag.setText("诊断");
         diag.setTextSize(11);
@@ -84,7 +73,6 @@ public class MainActivity extends Activity {
             }
         });
         bar.addView(diag);
-
         Button perm = new Button(this);
         perm.setText("开通权限");
         perm.setTextSize(11);
@@ -95,10 +83,8 @@ public class MainActivity extends Activity {
             }
         });
         bar.addView(perm);
-
         root.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -106,7 +92,6 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
-
         // 关键：让网页里的 <input type="file"> 能弹出选择器（导入账单要用）
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -125,22 +110,17 @@ public class MainActivity extends Activity {
                 }
             }
         });
-
         web.loadUrl(HOME);
         root.addView(web, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
         setContentView(root);
-
         refreshStatus();
         ui.postDelayed(syncTick, 4000);
         maybeShowGuide();
     }
-
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
     }
-
     // ---------- 文件选择回调 ----------
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -160,14 +140,12 @@ public class MainActivity extends Activity {
         }
         super.onActivityResult(requestCode, resultCode, data);
     }
-
     // ---------- 首次引导 ----------
     private void maybeShowGuide() {
         try {
             SharedPreferences sp = getSharedPreferences(PREFS_UI, MODE_PRIVATE);
             if (sp.getBoolean(KEY_GUIDED, false)) return;
             sp.edit().putBoolean(KEY_GUIDED, true).apply();
-
             new AlertDialog.Builder(this)
                     .setTitle("欢迎使用 rgd记账")
                     .setMessage("要自动记账，需要允许「通知使用权」。\n\n"
@@ -182,7 +160,6 @@ public class MainActivity extends Activity {
         } catch (Throwable ignore) {
         }
     }
-
     // ---------- 诊断：最近收到的通知 ----------
     private void showDiagnostics() {
         String msg;
@@ -213,6 +190,10 @@ public class MainActivity extends Activity {
                     }
                     sb.append("\n  ").append(o.optString("title"))
                       .append(" / ").append(o.optString("text"));
+                    String raw = o.optString("raw");
+                    if (!o.optBoolean("ok") && !raw.isEmpty()) {
+                        sb.append("\n  原始: ").append(raw);
+                    }
                     sb.append("\n\n");
                 }
                 msg = sb.toString();
@@ -220,16 +201,13 @@ public class MainActivity extends Activity {
         } catch (Throwable e) {
             msg = "读取诊断信息失败：" + e;
         }
-
         TextView tv = new TextView(this);
         tv.setText(msg);
         tv.setTextSize(12);
         tv.setPadding(dp(14), dp(10), dp(14), dp(10));
         tv.setTextIsSelectable(true);
-
         ScrollView sv = new ScrollView(this);
         sv.addView(tv);
-
         new AlertDialog.Builder(this)
                 .setTitle("诊断：最近收到的通知")
                 .setView(sv)
@@ -240,7 +218,6 @@ public class MainActivity extends Activity {
                 })
                 .show();
     }
-
     // ---------- 定时同步 ----------
     private final Runnable syncTick = new Runnable() {
         @Override
@@ -252,11 +229,9 @@ public class MainActivity extends Activity {
             ui.postDelayed(this, SYNC_GAP);
         }
     };
-
     private void sync() {
         SharedPreferences sp = getSharedPreferences(NotifyService.PREFS, MODE_PRIVATE);
         String raw = sp.getString(NotifyService.KEY_ROWS, "[]");
-
         JSONArray arr;
         try {
             arr = new JSONArray(raw);
@@ -268,7 +243,6 @@ public class MainActivity extends Activity {
             refreshStatus();
             return;
         }
-
         int from = Math.max(0, n - 60);
         JSONArray recent = new JSONArray();
         for (int i = from; i < n; i++) {
@@ -283,18 +257,15 @@ public class MainActivity extends Activity {
             } catch (Throwable ignore) {
             }
         }
-
         String payload = recent.toString();
         if (payload.equals(lastPayload)) {
             refreshStatus();
             return;
         }
-
         long now = System.currentTimeMillis();
         if (now - lastSyncAt < SYNC_GAP - 1000) return;
         lastSyncAt = now;
         lastPayload = payload;
-
         String url;
         try {
             url = HOME + "#auto=" + URLEncoder.encode(payload, "UTF-8");
@@ -313,7 +284,6 @@ public class MainActivity extends Activity {
         });
         refreshStatus();
     }
-
     private void refreshStatus() {
         SharedPreferences sp = getSharedPreferences(NotifyService.PREFS, MODE_PRIVATE);
         int n = 0;
@@ -329,7 +299,6 @@ public class MainActivity extends Activity {
             }
         });
     }
-
     private boolean listenerOn() {
         try {
             String flat = Settings.Secure.getString(getContentResolver(),
@@ -339,7 +308,6 @@ public class MainActivity extends Activity {
             return false;
         }
     }
-
     private void openListenerSettings() {
         try {
             startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
@@ -350,7 +318,6 @@ public class MainActivity extends Activity {
             }
         }
     }
-
     @Override
     protected void onResume() {
         super.onResume();
@@ -362,7 +329,6 @@ public class MainActivity extends Activity {
             }
         }, 800);
     }
-
     @Override
     public void onBackPressed() {
         if (web != null && web.canGoBack()) {
